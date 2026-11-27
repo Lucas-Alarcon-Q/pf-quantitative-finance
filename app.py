@@ -2,42 +2,46 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import yfinance as yf
+import altair as alt
+from datetime import date, timedelta
 
-#===============
-#APP
-#===============
+# Título de la Aplicación
+st.title("Evolución de activos en portafolio")
 
-#Título de la app
-st.title("Calculadora Riesgo Mercado")
+# Panel lateral
+st.sidebar.header("Portafolio")
+entrada_tickers = st.sidebar.text_input("Tickers", value = "IVV, ILF, SOXX")
 
-#Seleccionar tickers
-st.multiselect(label = "tickers", options = ["IVV", "ILF", "SOXX"] , key = "tickers", default = "SOXX")
-tickers = st.session_state["tickers"]
+# Separar tickers ingresados
+tickers = []
+for ticker in entrada_tickers: 
+    ticker = ticker.strip().upper()
+    if ticker != "" and ticker not in tickers:
+        tickers.append(ticker)
 
-#Seleccionar pesos
-st.multiselect(label = "pesos", options = [0.5, 0.3, 0.2], key = "pesos")
-vector_w = st.session_state["pesos"]
-vector_w = np.array(vector_w).reshape(-1,1) 
+# Ingresar pesos de tickers
+entrada_pesos = st.sidebar.text_input("Pesos", value = "50, 30, 20")
 
-#Descargar precios desde yahoo finance
-if len(tickers) > 0:
-    df_prices = yf.download(tickers, start="2024-01-01", end="2026-09-30")["Close"]
-    df_prices = df_prices[tickers]
-   #st.dataframe(df_prices)
+#Separar pesos ingresados
+pesos = []
+try:
+    for peso in entrada_pesos.split(","):
+        pesos.append(float(peso.strip()))
+except ValueError: 
+    pesos = []
+    st.sidebar.warning("Ingresa valores numéricos separados por coma. Ejemplo: 50, 30, 20")
 
-# Calcular los retornos diarios
-df_ret = df_prices.pct_change().dropna()
+# Seleccionar rango de fechas
+fecha_inicio = st.sidebar.date_input("Fecha de inicio", value = date(2024, 1, 1))
+fecha_fin = st.sidebar.date_input("Fecha Fin", value = date.today())
 
-#Calcular la matriz de varaianza-covarianza
-df_cov = df_ret.cov()
+descargar = st.sidebar.button("Descargar datos")
+if not descargar:
+    st.info("Configura la cartera antes de descargar")
+    st.stop()
 
-# Calcular la varianza del portafolio
-w = vector_w
-w_t = w.T
-sigma = df_cov.values
-varianza = np.dot(sigma, w)
-varianza = np.dot(w_t, varianza)[0][0]
-desv = varianza**(1/2)
-volatilidad_anual = desv * (252**(1/2)) #Anualizar la volatilidad
-st.write(f"La volatilidad anual del portafolio es: {volatilidad_anual*100:.4}%")
-
+# Descargar información desde Yahoo Finance
+datos = yf.download(tickers, start = fecha_inicio, end = fecha_fin, auto_adjust = False)
+if datos.empty:
+    st.warning("No hay fechas con precios disponibles")
+    st.stop()
